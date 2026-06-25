@@ -2,6 +2,12 @@
 
 All notable changes to this project will be documented in this file.
 
+## [Unreleased]
+
+### 🐛 Bug Fixes
+
+- **`unifi_device`: fix `mgmt_network_id` (Network Override) never persisting.** The update PUT was assembled from a hand-listed minimal `Device` (`id`, `type`, `mac`, `name`, `port_overrides` only), so a configured `mgmt_network_id` was dropped before the request was sent and the controller never received it. Every apply that set it failed with `inconsistent result after apply`, and the per-device management VLAN could not be set through the provider. The field is now carried in the PUT body when configured. `omitempty` keeps a null value off the wire, so it never reintroduces the #177 zero-value rejection. The tag-upstream-first connectivity requirement documented in #330 still applies (#329)
+
 ## [v0.53.0] - 2026-06-24
 
 ### ✨ Features

@@ -1587,20 +1587,8 @@ func (r *deviceResource) updateDevice(
 		)
 	}
 
-	// Build a minimal Device for the PUT request. The full Device struct includes
-	// computed fields (adopted, state, etc.) with Go zero-values that the API rejects.
-	// Only send fields that the user configured or that the API requires.
-	minimalDevice := &unifi.Device{
-		ID:            deviceReq.ID,
-		Type:          deviceReq.Type,
-		MAC:           deviceReq.MAC,
-		Name:          deviceReq.Name,
-		PortOverrides: portOverrides,
-	}
-	if currentDevice != nil {
-		minimalDevice.State = currentDevice.State
-		minimalDevice.Adopted = currentDevice.Adopted
-	}
+	// Build a minimal Device for the PUT request (see buildDeviceUpdateBody).
+	minimalDevice := buildDeviceUpdateBody(deviceReq, currentDevice, model, portOverrides)
 
 	if reqJSON, jsonErr := json.Marshal(minimalDevice); jsonErr == nil {
 		tflog.Info(ctx, "Sending device update", map[string]any{
@@ -1638,6 +1626,36 @@ func (r *deviceResource) updateDevice(
 	// Update state from API response
 	r.setResourceData(ctx, &diags, device, model, site)
 	return diags
+}
+
+// buildDeviceUpdateBody assembles the minimal Device for the UpdateDevice PUT.
+// The full Device struct carries computed fields (state, adopted) whose Go
+// zero-values the UDM/Dream Machine rejects (#177), so only the fields the user
+// configured or the API requires are sent. mgmt_network_id (the UI "Network
+// Override") is user-configurable and must be carried here: omitting it makes the
+// controller silently ignore the field, so the per-device management VLAN can
+// never be set through the provider (#329). It is tagged omitempty, so a null
+// value stays off the wire and never reintroduces the #177 zero-value rejection.
+func buildDeviceUpdateBody(
+	deviceReq, currentDevice *unifi.Device,
+	model *deviceResourceModel,
+	portOverrides []unifi.DevicePortOverrides,
+) *unifi.Device {
+	body := &unifi.Device{
+		ID:            deviceReq.ID,
+		Type:          deviceReq.Type,
+		MAC:           deviceReq.MAC,
+		Name:          deviceReq.Name,
+		PortOverrides: portOverrides,
+	}
+	if currentDevice != nil {
+		body.State = currentDevice.State
+		body.Adopted = currentDevice.Adopted
+	}
+	if !model.MgmtNetworkID.IsNull() {
+		body.MgmtNetworkID = deviceReq.MgmtNetworkID
+	}
+	return body
 }
 
 func (r *deviceResource) setResourceData(
